@@ -2,23 +2,17 @@
 #include "keypad.h"
 #include "esp_log.h"
 #define TAG "billatronic"
+
 static ism3_t ism3;
+
 static keypad_t keypad;
+
 void keypad_config(keypad_t *init);
-void ism3_config(char type[]);
+
+void start_ism3(char esp_type[]);
 
 void app_main_wrover(void) {
-    ism3_config("WROVER");
-    // Transmit loop
-    uint8_t msg[ ISM3_PACKET_LEN ] = "hello";
-    while (1) {
-        ESP_LOGI(TAG, "Transmitting msg");
-        ism3_transmit_packet( &ism3, msg, sizeof(msg) );
-        vTaskDelay( 1000 / portTICK_PERIOD_MS );
-    }
-}
-void app_main_wroom(void) {
-    ism3_config("WROOM");
+    start_ism3("WROVER");
     // Recieve loop
     ESP_LOGI( TAG, "Listening..." );
 
@@ -31,32 +25,45 @@ void app_main_wroom(void) {
 
         if ( ISM3_OK == result )
         {
-            rx_buf[ rx_len ] = '\0';               // force-terminate at the actual received length
+            rx_buf[ rx_len ] = '\0';
             ESP_LOGI( TAG, "Received: %s", (char *) rx_buf );
         }
         else
         {
-            ESP_LOGI( TAG, "result=%d", result );   // ESP_LOGD stays quiet unless you raise log level
+            ESP_LOGW( TAG, "result=%d", result );
         }
+    }
+
+}
+
+void app_main_wroom(void) {
+    start_ism3("WROOM");
+    // Transmit loop
+    uint8_t msg[ ISM3_PACKET_LEN ] = "hello";
+    while (1) {
+        ESP_LOGI(TAG, "Transmitting msg");
+        ism3_transmit_packet( &ism3, msg, sizeof(msg) );
+        vTaskDelay( 1000 / portTICK_PERIOD_MS );
     }
 }
 
-void start_esp(char type[]) {
-    if (strcmp(type, "WROVER") == 0) {
+void main_func(char esp_type[]) {
+    if (strcmp(esp_type, "WROVER") == 0) {
         app_main_wrover();
     }
-    else if (strcmp(type, "WROOM") == 0) {
+    else if (strcmp(esp_type, "WROOM") == 0) {
         app_main_wroom();
     }
 }
 
 void app_main(void)
 {
-    start_esp("WROOM");
+    main_func("WROVER");
 }
-void ism3_config(char type[]) {
+
+void start_ism3(char esp_type[]) {
     ism3_cfg_t cfg;
-    ism3_cfg_setup(&cfg, type);
+    ism3_cfg_setup(&cfg, esp_type);
 
     if ( ISM3_OK != ism3_init( &ism3, &cfg ) ) { ESP_LOGE( TAG, "init failed\n"); return; }
     if ( ISM3_OK != ism3_default_cfg( &ism3 ) ) { ESP_LOGE( TAG, "radio config failed\n"); return; }
