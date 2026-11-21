@@ -76,9 +76,9 @@ void keypad_config(keypad_t *init) {
     init->rows[2] = GPIO_NUM_25;
     init->rows[3] = GPIO_NUM_26;
 
-    init->cols[0] = GPIO_NUM_5;
-    init->cols[1] = GPIO_NUM_18;
-    init->cols[2] = GPIO_NUM_19;
+    init->cols[0] = GPIO_NUM_4;    // was 5
+    init->cols[1] = GPIO_NUM_16;   // was 18
+    init->cols[2] = GPIO_NUM_17;
     init->cols[3] = GPIO_NUM_21;
     keypad_init(&keypad);
 }
