@@ -71,7 +71,6 @@ void ism3_cfg_setup ( ism3_cfg_t *cfg, char type[])
     } else {
         cfg = NULL;
     }
-
 }
 
 err_t ism3_init ( ism3_t *ctx, ism3_cfg_t *cfg )
