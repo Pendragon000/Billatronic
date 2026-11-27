@@ -1,9 +1,14 @@
+#include "encryption.h"
 #include "ism3.h"
 #include "keypad.h"
 #include "esp_log.h"
+#include "encryption.h"
 #define TAG "billatronic"
+#define MDP 1234
+
 static ism3_t ism3;
 static keypad_t keypad;
+
 void keypad_config(keypad_t *init);
 void ism3_config(char type[]);
 
@@ -20,6 +25,7 @@ void app_main_wrover(void) {
         {
             rx_buf[ rx_len ] = '\0';               // force-terminate at the actual received length
             ESP_LOGI( TAG, "Received: %s", (char *) rx_buf );
+            char *msg = decrypt((char *) rx_buf);
         }
         else
         {

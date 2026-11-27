@@ -5,7 +5,6 @@
 #ifndef ENCRYPTION_H
 #define ENCRYPTION_H
 #include <stdint.h>
-uint32_t seed;
 
 ///
 /// This allows for the encryption to change every clock cycle.
@@ -28,3 +27,4 @@ char* decrypt(char msg[]);
 /// @return the encrypted string
 char* encrypt(char msg[]);
 #endif //ENCRYPTION_H
+

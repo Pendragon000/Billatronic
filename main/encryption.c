@@ -3,18 +3,22 @@
 //
 
 #include "encryption.h"
-seed = 123456;
+uint32_t seed = 123456;
 
 uint32_t clk_syncronization() {
     return seed;
 }
 
 char* encrypt(char msg[]) {
-    char* result = msg ^ seed;
+    seed = clk_syncronization();
+    // TODO: XOR and Bitshift
+    char* result = msg;
     return result;
 }
 
 char* decrypt(char msg[]) {
-    char* result = msg ^ seed;
+    seed = clk_syncronization();
+    // TODO: XOR and Bitshift
+    char* result = msg;
     return result;
 }
