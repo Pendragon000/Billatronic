@@ -199,7 +199,7 @@ err_t ism3_default_cfg ( ism3_t *ctx )
 
     // Set auto packet filtering
     error_flag |= ism3_read_reg ( ctx, ISM3_REG_PROTOCOL1, reg_data );
-    //eg_data[ 0 ] |= ISM3_PROTOCOL1_AUTO_PCKT_FLT;
+    reg_data[ 0 ] |= ISM3_PROTOCOL1_AUTO_PCKT_FLT;
     error_flag |= ism3_write_reg ( ctx, ISM3_REG_PROTOCOL1, reg_data[ 0 ] );
 
     // Basic packet config
@@ -217,7 +217,7 @@ err_t ism3_default_cfg ( ism3_t *ctx )
 
     // Set CRC check
     error_flag |= ism3_read_reg ( ctx, ISM3_REG_PCKT_FLT_OPTIONS, reg_data );
-    //reg_data[ 0 ] |= ISM3_PCKT_FLT_OPTIONS_CRC_FLT;
+    reg_data[ 0 ] |= ISM3_PCKT_FLT_OPTIONS_CRC_FLT;
     error_flag |= ism3_write_reg ( ctx, ISM3_REG_PCKT_FLT_OPTIONS, reg_data[ 0 ] );
 
     // Config IRQ
@@ -456,6 +456,11 @@ err_t ism3_receive_packet ( ism3_t *ctx, uint8_t *data_out, uint8_t *len )
     // which actually costs a full 10ms FreeRTOS tick.
     while ( 1 )
     {
+        if ( ( timeout_cnt % 5000 ) == 0 ) {   // roughly once per second
+            uint8_t st = 0;
+            ism3_read_reg( ctx, ISM3_REG_MC_STATE0, &st );
+            ESP_LOGI( "ism3", "MC state = %u", ( st >> 1 ) & ISM3_MC_STATE_MASK );
+        }
         error_flag |= ism3_read_irq_status ( ctx, &irq_status );
         if ( irq_status & ( ISM3_IRQ_RX_DATA_READY | ISM3_IRQ_RX_DATA_DISC ) )
         {
