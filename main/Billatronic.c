@@ -1,12 +1,10 @@
+#include "encryption.h"
 #include "ism3.h"
 #include "keypad.h"
 #include "esp_log.h"
-#include "led.h"
-
-#define GREEN_LED_PIN GPIO_NUM_4
-#define RED_LED_PIN GPIO_NUM_15
-#define MDP "1234"
+#include "encryption.h"
 #define TAG "billatronic"
+#define MDP 1234
 
 static ism3_t ism3;
 
@@ -37,6 +35,7 @@ void app_main_wrover(void) {
         {
             rx_buf[ rx_len ] = '\0';
             ESP_LOGI( TAG, "Received: %s", (char *) rx_buf );
+            char *msg = decrypt((char *) rx_buf);
             if (strcmp((char *)rx_buf, MDP) == 0) {
                 led_set(&green, true);
                 // TODO: speaker sound with light
