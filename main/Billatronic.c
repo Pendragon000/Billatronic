@@ -2,9 +2,12 @@
 #include "ism3.h"
 #include "keypad.h"
 #include "esp_log.h"
+#include "led.h"
 #include "encryption.h"
 #define TAG "billatronic"
-#define MDP 1234
+#define MDP "1234"
+#define GREEN_LED_PIN GPIO_NUM_4
+#define RED_LED_PIN GPIO_NUM_15
 
 static ism3_t ism3;
 
