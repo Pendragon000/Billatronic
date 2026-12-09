@@ -920,7 +920,8 @@ err_t ism3_transmit_packet ( ism3_t *ctx, uint8_t *data_in, uint8_t len );
  * @note None.
  */
 err_t ism3_receive_packet ( ism3_t *ctx, uint8_t *data_out, uint8_t *len );
-
+err_t ism3_poll_packet ( ism3_t *ctx, uint8_t *out, uint8_t *len, uint32_t *irq_out );
+err_t ism3_rx_start ( ism3_t *ctx );
 #ifdef __cplusplus
 }
 #endif

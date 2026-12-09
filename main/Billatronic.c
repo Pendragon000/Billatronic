@@ -30,10 +30,13 @@ void app_main_wrover(void) {
     // Recieve loop
     ESP_LOGI( TAG, "Listening..." );
 
+    ism3_rx_start(&ism3);
+    uint32_t ok = 0, disc = 0;
     uint8_t rx_buf[ ISM3_PACKET_LEN + 1 ] = { 0 };   // +1 for a guaranteed terminator
     uint8_t rx_len = 0;
     while (1) {
-        err_t result = ism3_receive_packet( &ism3, rx_buf, &rx_len );
+        uint8_t n = 0; uint32_t irq = 0;
+        err_t result = ism3_poll_packet( &ism3, rx_buf, &n, &irq );
         if ( ISM3_OK == result )
         {
             rx_buf[ rx_len ] = '\0';
@@ -52,6 +55,10 @@ void app_main_wrover(void) {
                 led_set(&red, false);
             }
         }
+        else if (ISM3_ERROR == result) {
+            disc++;
+            ESP_LOGW( TAG, "DISC irq=0x%08lx (ok=%lu disc=%lu)", irq, ok, disc );
+        }
         vTaskDelay( 100 / portTICK_PERIOD_MS );
     }
 
@@ -68,7 +75,8 @@ void app_main_wroom(void) {
         ESP_LOGI( TAG, "Char detecter sur le keypad : %c", c );
 
         ESP_LOGI(TAG, "Transmitting msg");
-        ism3_transmit_packet( &ism3, msg, sizeof(msg) );
+        err_t r = ism3_transmit_packet( &ism3, msg, sizeof(msg) );
+        ESP_LOGI( TAG, "TX result=%d", r );
         vTaskDelay( 100 / portTICK_PERIOD_MS );
     }
 }

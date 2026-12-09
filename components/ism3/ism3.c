@@ -144,7 +144,7 @@ err_t ism3_default_cfg ( ism3_t *ctx )
     // Keep the same DATARATE_M/E bytes if you just want to try OOK at the same rate first.
     reg_data[ 0 ] = ISM3_MOD4_DATARATE_M_15_8_DEFAULT;
     reg_data[ 1 ] = ISM3_MOD3_DATARATE_M_7_0_DEFAULT;
-    reg_data[ 2 ] = ISM3_MOD2_MOD_TYPE_ASK_OOK | ISM3_MOD2_DATARATE_E_DEFAULT;   // <-- was ISM3_MOD2_MOD_TYPE_2FSK
+    reg_data[ 2 ] = ISM3_MOD2_MOD_TYPE_2FSK | ISM3_MOD2_DATARATE_E_DEFAULT;   // <-- was ISM3_MOD2_MOD_TYPE_2FSK
 
     // Deviation fields are meaningless for OOK, but harmless to leave programmed.
     error_flag |= ism3_read_reg ( ctx, ISM3_REG_MOD1, &reg_data[ 3 ] );
@@ -156,16 +156,16 @@ err_t ism3_default_cfg ( ism3_t *ctx )
     reg_data[ 5 ] = ISM3_CHFLT_M_DEFAULT | ISM3_CHFLT_E_DEFAULT;
     error_flag |= ism3_write_regs ( ctx, ISM3_REG_MOD4, reg_data, 6 );
 
-    // --- PA config for pure OOK ---
+    // --- PA config for pure OOK (Numerique) ---
     // PA_POWER[0] must be 0 (not just "smoothing off") so bit '0' truly means PA off.
     // Disable FIR shaping AND ramping so the on/off edges are abrupt, which is what
     // gives Flipper's raw capture clean, easy-to-see pulses.
-    error_flag |= ism3_read_regs ( ctx, ISM3_REG_PA_POWER0, reg_data, 3 );
+    /*error_flag |= ism3_read_regs ( ctx, ISM3_REG_PA_POWER0, reg_data, 3 );
     reg_data[ 0 ] = 0x00;                                    // PA_POWER[0] = 0 -> OOK, not ASK
     reg_data[ 1 ] &= ~( ISM3_PA_CONFIG1_FIR_EN );
     reg_data[ 2 ] &= ~( ISM3_PA_CONFIG0_PA_FC_MASK );
     reg_data[ 2 ] |= ISM3_PA_CONFIG0_PA_FC_50_KHZ;
-    error_flag |= ism3_write_regs ( ctx, ISM3_REG_PA_POWER0, reg_data, 3 );
+    error_flag |= ism3_write_regs ( ctx, ISM3_REG_PA_POWER0, reg_data, 3 );*/
 
     // Enable AFC freeze on sync
     error_flag |= ism3_read_reg ( ctx, ISM3_REG_AFC2, reg_data );
@@ -229,9 +229,9 @@ err_t ism3_default_cfg ( ism3_t *ctx )
     error_flag |= ism3_write_regs ( ctx, ISM3_REG_PCKTLEN1, reg_data, 2 );
     
     // Set RX timer to 2000ms
-    reg_data[ 0 ] = ISM3_RX_TIMER_CNT_2000MS;
-    reg_data[ 1 ] = ISM3_RX_TIMER_PSC_2000MS;
-    error_flag |= ism3_write_regs ( ctx, ISM3_REG_TIMERS5, reg_data, 2 );
+    // reg_data[ 0 ] = ISM3_RX_TIMER_CNT_2000MS;
+    // reg_data[ 1 ] = ISM3_RX_TIMER_PSC_2000MS;
+    // error_flag |= ism3_write_regs ( ctx, ISM3_REG_TIMERS5, reg_data, 2 );
 
     // Go to RX as initial state
     error_flag |= ism3_go_to_rx ( ctx );
@@ -322,27 +322,64 @@ err_t ism3_wait_mc_state ( ism3_t *ctx, uint8_t mc_state, uint16_t timeout_ms )
 
 err_t ism3_go_to_ready ( ism3_t *ctx )
 {
-    uint8_t reg_data = 0;
-    err_t error_flag = ism3_read_reg ( ctx, ISM3_REG_MC_STATE0, &reg_data );
-    reg_data = ( uint8_t ) ( ( reg_data >> 1 ) & ISM3_MC_STATE_MASK );
-    if ( ISM3_MC_STATE_READY != reg_data )
+    uint8_t reg = 0;
+    err_t e = ism3_read_reg ( ctx, ISM3_REG_MC_STATE0, &reg );
+    uint8_t st = ( reg >> 1 ) & ISM3_MC_STATE_MASK;
+    if ( ISM3_MC_STATE_READY != st )
     {
-        if ( ( ISM3_MC_STATE_STANDBY == reg_data ) || 
-             ( ISM3_MC_STATE_SLEEP_NOFIFO == reg_data ) || 
-             ( ISM3_MC_STATE_SLEEP == reg_data ) || 
-             ( ISM3_MC_STATE_LOCKON == reg_data ) )
-        {
-            error_flag |= ism3_write_cmd ( ctx, ISM3_CMD_RX );
-        }
-        else if ( ( ISM3_MC_STATE_TX == reg_data ) || 
-                  ( ISM3_MC_STATE_RX == reg_data ) || 
-                  ( ISM3_MC_STATE_LOCKST == reg_data ) )
-        {
-            error_flag |= ism3_write_cmd ( ctx, ISM3_CMD_SABORT );
-        }
-        error_flag |= ism3_wait_mc_state ( ctx, ISM3_MC_STATE_READY, ISM3_DEFAULT_TIMEOUT_MS );
+        if ( st == ISM3_MC_STATE_STANDBY || st == ISM3_MC_STATE_SLEEP_NOFIFO ||
+             st == ISM3_MC_STATE_SLEEP   || st == ISM3_MC_STATE_LOCKON )
+            e |= ism3_write_cmd ( ctx, ISM3_CMD_READY );
+        else
+            e |= ism3_write_cmd ( ctx, ISM3_CMD_SABORT );   // RX, TX, LOCKST, unknown
+        e |= ism3_wait_mc_state ( ctx, ISM3_MC_STATE_READY, ISM3_DEFAULT_TIMEOUT_MS );
     }
-    return error_flag;
+    return e;
+}
+
+err_t ism3_rx_start ( ism3_t *ctx )
+{
+    err_t e = ISM3_OK;
+    e |= ism3_set_irq_mask ( ctx, ISM3_IRQ_RX_DATA_READY | ISM3_IRQ_RX_DATA_DISC );
+    e |= ism3_go_to_ready ( ctx );
+    e |= ism3_write_cmd ( ctx, ISM3_CMD_FLUSHRXFIFO );
+    e |= ism3_clear_irq_status ( ctx );                  // AFTER ready
+    e |= ism3_write_reg ( ctx, ISM3_REG_PM_CONF3, ISM3_PM_CONF3_RX );
+    e |= ism3_write_cmd ( ctx, ISM3_CMD_RX );
+    return e;
+}
+
+err_t ism3_poll_packet ( ism3_t *ctx, uint8_t *out, uint8_t *len, uint32_t *irq_out )
+{
+    uint32_t irq = 0;
+    uint8_t reg = 0;
+    err_t result = ISM3_TIMEOUT;
+
+    if ( ISM3_OK != ism3_read_irq_status ( ctx, &irq ) ) return ISM3_ERROR;
+    if ( irq_out ) *irq_out = irq;
+
+    if ( irq & ISM3_IRQ_RX_DATA_READY )
+    {
+        uint8_t n = 0;
+        ism3_read_reg ( ctx, ISM3_REG_RX_FIFO_STATUS, &n );
+        if ( n > ISM3_PACKET_LEN ) n = ISM3_PACKET_LEN;
+        if ( n ) ism3_read_regs ( ctx, ISM3_REG_LINEAR_FIFO, out, n );
+        *len = n;
+        ism3_write_cmd ( ctx, ISM3_CMD_FLUSHRXFIFO );
+        result = ISM3_OK;
+    }
+    else if ( irq & ISM3_IRQ_RX_DATA_DISC )
+    {
+        ism3_write_cmd ( ctx, ISM3_CMD_FLUSHRXFIFO );
+        result = ISM3_ERROR;
+    }
+
+    // If the chip dropped back to READY (RX timer, end of packet), re-arm it
+    ism3_read_reg ( ctx, ISM3_REG_MC_STATE0, &reg );
+    if ( ISM3_MC_STATE_READY == ( ( reg >> 1 ) & ISM3_MC_STATE_MASK ) )
+        ism3_write_cmd ( ctx, ISM3_CMD_RX );
+
+    return result;
 }
 
 err_t ism3_go_to_rx ( ism3_t *ctx )
@@ -391,7 +428,6 @@ err_t ism3_read_irq_status ( ism3_t *ctx, uint32_t *irq_status )
 err_t ism3_transmit_packet ( ism3_t *ctx, uint8_t *data_in, uint8_t len )
 {
     uint32_t irq_status = 0;
-    uint32_t timeout_cnt = 0;
     uint8_t data_buf[ ISM3_PACKET_LEN ] = { 0 };
     err_t error_flag = ISM3_OK;
 
@@ -402,34 +438,43 @@ err_t ism3_transmit_packet ( ism3_t *ctx, uint8_t *data_in, uint8_t len )
     memcpy ( data_buf, data_in, len );
 
     error_flag |= ism3_set_irq_mask ( ctx, ISM3_IRQ_TX_DATA_SENT );
-    error_flag |= ism3_clear_irq_status ( ctx );
-
     error_flag |= ism3_go_to_ready ( ctx );
+    error_flag |= ism3_clear_irq_status ( ctx );          // clear AFTER the abort/ready
 
     error_flag |= ism3_write_cmd ( ctx, ISM3_CMD_FLUSHTXFIFO );
     error_flag |= ism3_write_regs ( ctx, ISM3_REG_LINEAR_FIFO, data_buf, ISM3_PACKET_LEN );
     error_flag |= ism3_write_reg ( ctx, ISM3_REG_PM_CONF3, ISM3_PM_CONF3_TX );
     error_flag |= ism3_write_cmd ( ctx, ISM3_CMD_TX );
 
-    while ( ism3_get_gp1_pin ( ctx ) )
+    // Poll the IRQ register over SPI (reads clear flags, so accumulate them)
+    bool sent = false;
+    for ( int i = 0; i < 400; i++ )                       // 400 x 0.5 ms = 200 ms max
     {
-        Delay_1ms ( );
-        if ( ++timeout_cnt >= ISM3_DEFAULT_TIMEOUT_MS )
-        {
-            error_flag = ISM3_TIMEOUT;
-            break;
-        }
-    }
-
-    if ( ISM3_OK == error_flag )
-    {
-        error_flag |= ism3_read_irq_status ( ctx, &irq_status );
-        error_flag |= ism3_write_cmd ( ctx, ISM3_CMD_RX );
-        if ( ISM3_IRQ_TX_DATA_SENT != ( irq_status & ISM3_IRQ_TX_DATA_SENT ) )
+        uint32_t irq = 0;
+        if ( ISM3_OK != ism3_read_irq_status ( ctx, &irq ) )
         {
             error_flag = ISM3_ERROR;
+            break;
         }
+        irq_status |= irq;
+        if ( irq_status & ISM3_IRQ_TX_DATA_SENT )
+        {
+            sent = true;
+            break;
+        }
+        esp_rom_delay_us ( 500 );
     }
+
+    ESP_LOGI ( "ism3", "TX irq=0x%08lx sent=%d", ( unsigned long ) irq_status, sent );
+
+    if ( !sent && ISM3_OK == error_flag )
+    {
+        error_flag = ISM3_TIMEOUT;
+    }
+
+    // Return to RX. Do NOT read the IRQ status again: the loop already did.
+    ism3_write_cmd ( ctx, ISM3_CMD_RX );
+
     return error_flag;
 }
 
