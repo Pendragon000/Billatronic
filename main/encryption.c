@@ -5,6 +5,7 @@
 #include "encryption.h"
 uint32_t seed = 123456;
 
+// For future version with a rolling pin encryption
 uint32_t clk_syncronization() {
     return seed;
 }
