@@ -30,7 +30,6 @@ void wroom_main(void) {
             ESP_LOGI( TAG, "Char detecter sur le clavier : %c", c );
             switch ( c ) {
                 case '*':
-
                     ESP_LOGI(TAG, "Réinitialize la string");
                     clear_string(msg, &i, MAX_MESSAGE_LENGTH);
                     break;

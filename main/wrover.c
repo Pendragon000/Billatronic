@@ -39,7 +39,7 @@ void wrover_main(void) {
             rx_buf[ n ] = '\0';
             uint8_t decrypted_msg[64] = {};
             decrypt( rx_buf, decrypted_msg);
-            ESP_LOGI( TAG, "Received decrypted msg: %s", decrypted_msg );
+            ESP_LOGI( TAG, "Message déchiffré reçu : %s", decrypted_msg );
             if ( strcmp( (char *) decrypted_msg, MDP ) == 0 && timer.end == 0 ) {
                 led_set( &green, true );
                 timer.end = esp_timer_get_time() + LED_ON_MS;
