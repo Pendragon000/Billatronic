@@ -3,12 +3,11 @@
 #include "keypad.h"
 #include "esp_log.h"
 #include "led.h"
-#include "encryption.h"
 #define TAG "billatronic"
-#define MDP "1234"
+#define MDP "45131914"
 #define GREEN_LED_PIN GPIO_NUM_4
 #define RED_LED_PIN GPIO_NUM_15
-
+#define LED_ON_MS 5000000
 static ism3_t ism3;
 
 static keypad_t keypad;
@@ -20,16 +19,15 @@ typedef struct {
 
 void keypad_config(keypad_t *init);
 
-void start_ism3(char esp_type[]);
-
 void app_main_wrover(void) {
     // Set up
-    start_ism3("WROVER");
+    start_ism3("WROVER", &ism3);
     timer_helper_t timer = {
         NULL,
         0
     };
 
+    // TODO: Speaker
     led_t green = led_init(GREEN_LED_PIN);
     led_set(&green, false);
 
@@ -40,48 +38,83 @@ void app_main_wrover(void) {
     ESP_LOGI( TAG, "Listening..." );
 
     ism3_rx_start(&ism3);
-    uint8_t rx_buf[ ISM3_PACKET_LEN + 1 ] = { 0 };
+    uint8_t rx_buf[ 64 ] = { 0 };
     while ( 1 )
     {
         uint8_t n = 0; uint32_t irq = 0;
         memset( rx_buf, 0, sizeof rx_buf );
         err_t r = ism3_poll_packet( &ism3, rx_buf, &n, &irq );
-        int64_t now = esp_timer_get_time();
         if ( r == ISM3_OK && esp_timer_get_time() >= timer.end ) {
+            ESP_LOG_BUFFER_HEX(TAG, rx_buf, n);
             rx_buf[ n ] = '\0';
-            if ( strcmp( (char *) rx_buf, MDP ) == 0 && timer.end == 0 ) {
+            uint8_t decrypted_msg[64] = {};
+            decrypt( rx_buf, decrypted_msg);
+            ESP_LOGI( TAG, "Received decrypted msg: %s", decrypted_msg );
+            if ( strcmp( (char *) decrypted_msg, MDP ) == 0 && timer.end == 0 ) {
                 led_set( &green, true );
-                timer.end = esp_timer_get_time() + 1500000;
+                timer.end = esp_timer_get_time() + LED_ON_MS;
                 timer.led = &green;
             }
             else {
                 led_set( &red, true );
-                timer.end = esp_timer_get_time() + 15000000;
+                timer.end = esp_timer_get_time() + LED_ON_MS;
                 timer.led = &red;
             }
         }
+
         if (timer.end <= esp_timer_get_time() && timer.end != 0) {
             led_set( timer.led, false );
             timer.end = 0;
         }
     }
-
 }
 void app_main_wroom(void) {
-    start_ism3("WROOM");
+    start_ism3("WROOM", &ism3);
     keypad_config(&keypad);
     // Transmit loop
-    uint8_t msg[ ISM3_PACKET_LEN ] = "1234";
+    uint8_t msg[ MAX_MESSAGE_LENGTH ];
+
     char old = '\0';
+    uint8_t i = 0;
+
     while ( 1 )
     {
         char c = keypad_read(&keypad);
-        ESP_LOGI( TAG, "Char detecter sur le keypad : %c", c );
 
-        if (c == '#' && old != c) {
-            ESP_LOGI(TAG, "Transmitting msg");
-            err_t r = ism3_transmit_packet( &ism3, msg, sizeof(msg) );
-            ESP_LOGI( TAG, "TX result=%d", r );
+        if (c != '\0' && c != old) {
+            ESP_LOGI( TAG, "Char detecter sur le keypad : %c", c );
+            switch ( c ) {
+                case '*':
+
+                    ESP_LOGI(TAG, "Resseting string");
+
+                    i = 0;
+                    break;
+                case '#':
+
+                    ESP_LOGI(TAG, "Transmitting msg");
+                    uint8_t encrypted_msg[64];
+                    encrypt( msg, encrypted_msg);
+                    ESP_LOG_BUFFER_HEX(TAG, encrypted_msg, 64);
+                    err_t r = ism3_transmit_packet( &ism3, encrypted_msg, 64 );
+
+                    ESP_LOGI( TAG, "TX result=%d", r );
+
+                    i = 0;
+                    break;
+                default:
+                    if (MAX_MESSAGE_LENGTH - 1 <= i) {
+                        i = 0;
+                    }
+
+                    msg[i] = c;
+                    i++;
+                    msg[i] = '\0';
+
+                    ESP_LOGI( TAG, "Modifier la string: %s", msg );
+
+                    break;
+            }
         }
 
         old = c;
@@ -104,21 +137,6 @@ void app_main(void)
     start_esp("WROVER");
 }
 
-void start_ism3(char esp_type[]) {
-    ism3_cfg_t cfg;
-    ism3_cfg_setup(&cfg, esp_type);
-
-    if ( ISM3_OK != ism3_init( &ism3, &cfg ) ) { ESP_LOGE( TAG, "init failed\n"); return; }
-    if ( ISM3_OK != ism3_default_cfg( &ism3 ) ) { ESP_LOGE( TAG, "radio config failed\n"); return; }
-    if ( ISM3_OK != ism3_check_communication( &ism3 ) ) { ESP_LOGE( TAG, "Chip not responding over SPI!" ); return;}
-}
-char * trim(char * str) {
-    char * result = "";
-    for ( int i = 0; i < strlen(str); i++ ) {
-
-    }
-    return result;
-}
 void keypad_config(keypad_t *init) {
     init->cols[0] = GPIO_NUM_22;
     init->cols[1] = GPIO_NUM_23;

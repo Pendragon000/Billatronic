@@ -3,23 +3,148 @@
 //
 
 #include "encryption.h"
-uint32_t seed = 123456;
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
 
-// For future version with a rolling pin encryption
-uint32_t clk_syncronization() {
-    return seed;
+#include "esp_log.h"
+#include "psa/crypto.h"
+
+static char * TAG = "Encryption";
+// SEED: Static seed used for encryption
+static const uint8_t SEED[] = {
+    0x31,0x92,0xdf,0x2e,0xa7,0x7a,0x7c,0x8f,
+    0xf3,0x83,0x2c,0x2a,0x58,0x5d,0xfa,0x1b
+};
+
+// MAC: Stactic signature that ends every packages
+static char * SIG = "E1F334E2";
+
+// COUNTER: The counter that changes with every packet stopping simple replay attacks
+static uint32_t COUNTER = 100;
+
+static void bit_rolling(uint8_t in[], uint8_t out[], size_t len, uint32_t seed, bool is_encrypt);
+
+static void xor(uint8_t in[], uint8_t out[], size_t len, uint32_t seed);
+
+uint32_t derive_seed_hmac(const uint8_t key[16], uint32_t counter)
+{
+    static bool psa_ready = false;
+    if (!psa_ready) {
+        if (psa_crypto_init() != PSA_SUCCESS) return 0;
+        psa_ready = true;
+    }
+
+    uint8_t msg[4] = { counter >> 24, counter >> 16, counter >> 8, counter };
+    uint8_t mac[PSA_HMAC_MAX_HASH_BLOCK_SIZE > 32 ? 32 : 32];
+    size_t mac_len = 0;
+
+    psa_key_attributes_t attr = PSA_KEY_ATTRIBUTES_INIT;
+    psa_set_key_type(&attr, PSA_KEY_TYPE_HMAC);
+    psa_set_key_usage_flags(&attr, PSA_KEY_USAGE_SIGN_MESSAGE);
+    psa_set_key_algorithm(&attr, PSA_ALG_HMAC(PSA_ALG_SHA_256));
+
+    psa_key_id_t id;
+    if (psa_import_key(&attr, key, 16, &id) != PSA_SUCCESS) return 0;
+
+    psa_status_t st = psa_mac_compute(id, PSA_ALG_HMAC(PSA_ALG_SHA_256),
+                                      msg, sizeof msg, mac, sizeof mac, &mac_len);
+    psa_destroy_key(id);
+    if (st != PSA_SUCCESS || mac_len < 4) return 0;
+
+    return ((uint32_t)mac[0] << 24) | ((uint32_t)mac[1] << 16) |
+           ((uint32_t)mac[2] << 8)  |  mac[3];
 }
 
-char* encrypt(char msg[]) {
-    seed = clk_syncronization();
-    // TODO: XOR and Bitshift
-    char* result = msg;
-    return result;
+///
+/// will increment the counter before each package are encrypted
+///
+static void increment_counter() {
+    COUNTER++;
 }
 
-char* decrypt(char msg[]) {
-    seed = clk_syncronization();
-    // TODO: XOR and Bitshift
-    char* result = msg;
-    return result;
+void encrypt(uint8_t in[MAX_MESSAGE_LENGTH], uint8_t out[64]) {
+    memset(out, 0, 64);
+    increment_counter();
+
+    uint32_t new_seed = derive_seed_hmac(SEED, COUNTER);
+
+    memcpy(out, &COUNTER, sizeof(uint32_t));
+
+    uint8_t xored_msg[MAX_MESSAGE_LENGTH];
+    memset(xored_msg, 0, MAX_MESSAGE_LENGTH);
+
+    xor(in, xored_msg, MAX_MESSAGE_LENGTH, new_seed);
+
+    uint8_t rolled_msg[MAX_MESSAGE_LENGTH];
+    memset(rolled_msg, 0, MAX_MESSAGE_LENGTH);
+
+    bit_rolling(xored_msg, rolled_msg, MAX_MESSAGE_LENGTH, new_seed, true);
+    memcpy(&out[4], rolled_msg, MAX_MESSAGE_LENGTH);
+
+    memcpy(&out[56], SIG, 8);
+
+}
+
+void decrypt(uint8_t in[64], uint8_t out[]) {
+    memset(out, 0, 64);
+
+    // Verifies package hasn't been tampered with
+    if (memcmp(&in[56], SIG, 8) != 0) {
+        ESP_LOGW(TAG, "decrypt: wrong signature");
+        return;
+    }
+
+    uint32_t counter;
+    memcpy(&counter, &in[0], sizeof(uint32_t));
+
+    // if the counter is older or hasn't changed package is refused
+    if (counter <= COUNTER) {
+        ESP_LOGW(TAG, "decrypt: wrong counter");
+        return;
+    }
+
+    // Updates counter after recieve
+    COUNTER = counter;
+
+    uint32_t new_seed = derive_seed_hmac(SEED, COUNTER);
+
+    uint8_t unrolled_msg[MAX_MESSAGE_LENGTH];
+    memset(unrolled_msg, 0, MAX_MESSAGE_LENGTH);
+
+    bit_rolling(&in[4], unrolled_msg, MAX_MESSAGE_LENGTH, new_seed, false);
+
+    uint8_t unxored_msg[MAX_MESSAGE_LENGTH];
+    memset(unxored_msg, 0, MAX_MESSAGE_LENGTH);
+
+    xor(unrolled_msg, unxored_msg, MAX_MESSAGE_LENGTH, new_seed);
+
+    memcpy(out, unxored_msg, MAX_MESSAGE_LENGTH);
+}
+static void xor(uint8_t in[], uint8_t out[], size_t len, uint32_t seed) {
+    for (uint8_t i = 0; i < len; i++) {
+        out[i] = in[i] ^ seed;
+    }
+}
+
+static uint8_t rotl8(uint8_t x, unsigned n) {
+    n &= 7;
+    return (uint8_t)((x << n) | (x >> ((8 - n) & 7)));
+}
+
+static uint8_t rotr8(uint8_t x, unsigned n) {
+    n &= 7;
+    return (uint8_t)((x >> n) | (x << ((8 - n) & 7)));
+}
+
+static void bit_rolling(uint8_t in[], uint8_t out[], size_t len, uint32_t seed, bool is_encrypt) {
+    unsigned r  = (seed >> 8) & 7;
+    for (uint8_t i = 0; i < len; i++) {
+        if (is_encrypt) {
+            out[i] = rotl8(in[i], r);
+        }
+        else {
+            out[i] = rotr8(in[i], r);
+        }
+    }
 }
