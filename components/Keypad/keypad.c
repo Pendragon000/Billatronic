@@ -24,8 +24,6 @@ void keypad_init(keypad_t *keypad) {
     }
 }
 char keypad_read(keypad_t *keypad) {
-    // TODO : Améliorer a la billaversion avec switcheroo
-    // (all col output 1 read all row then all row output read all col)
     for (int col = 0; col < 4; col++) {
         gpio_set_level(keypad->cols[col], 0);
         for (int row = 0; row < 4; row++) {

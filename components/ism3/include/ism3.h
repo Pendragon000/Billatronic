@@ -637,20 +637,6 @@ typedef struct {
  */
 void ism3_cfg_setup ( ism3_cfg_t *cfg, char type[] );
 
-/**
- * @brief ISM 3 initialization function.
- * @details This function initializes all necessary pins and peripherals used
- * for this Click board.
- * @param[out] ctx : Click context object.
- * See #ism3_t object definition for detailed explanation.
- * @param[in] cfg : Click configuration structure.
- * See #ism3_cfg_t object definition for detailed explanation.
- * @return @li @c  0 - Success,
- *         @li @c -1 - Error.
- * See #err_t definition for detailed explanation.
- * @note None.
- */
-err_t ism3_init ( ism3_t *ctx, ism3_cfg_t *cfg );
 
 /**
  * @brief ISM 3 default configuration function.
@@ -919,9 +905,28 @@ err_t ism3_transmit_packet ( ism3_t *ctx, uint8_t *data_in, uint8_t len );
  * See #err_t definition for detailed explanation.
  * @note None.
  */
-err_t ism3_receive_packet ( ism3_t *ctx, uint8_t *data_out, uint8_t *len );
 err_t ism3_poll_packet ( ism3_t *ctx, uint8_t *out, uint8_t *len, uint32_t *irq_out );
+
+///
+/// Initialise la communication SPI entre l'ISM3 et l'ESP.
+///
+/// @param ctx L'ISM3 à initialiser
+/// @param cfg La configuration de l'ISM3
+/// @return ISM3_OK en cas de succès, ISM3_ERROR sinon
+err_t ism3_init ( ism3_t *ctx, ism3_cfg_t *cfg );
+
+///
+/// Met l'ISM3 en mode réception de façon continue, pour permettre le sondage (polling).
+///
+/// @param ctx L'ISM3 à configurer en réception
+/// @return ISM3_OK en cas de succès, un code d'erreur sinon
 err_t ism3_rx_start ( ism3_t *ctx );
+
+///
+/// Prépare l'ISM3 : initialise la communication, applique la configuration et vérifie que la puce répond.
+///
+/// @param esp_type Le type de configuration désiré (WROVER ou WROOM)
+/// @param ism3 L'ISM3 à démarrer
 void start_ism3(char esp_type[], ism3_t *ism3);
 #ifdef __cplusplus
 }

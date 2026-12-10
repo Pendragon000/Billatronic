@@ -57,6 +57,11 @@ static err_t ism3_transfer ( ism3_t *ctx, uint8_t hdr, uint8_t arg,
     return ISM3_OK;
 }
 
+///
+/// Configure la structure de configuration de l'ISM3 selon le type choisi.
+///
+/// @param cfg La configuration de l'ISM3 à configurer
+/// @param type Le type de configuration choisi selon l'ESP (WROVER ou WROOM)
 void ism3_cfg_setup ( ism3_cfg_t *cfg, char type[])
 {
     if (strcmp(type, "WROVER") == 0) {
@@ -76,6 +81,12 @@ void ism3_cfg_setup ( ism3_cfg_t *cfg, char type[])
     }
 }
 
+///
+/// Initialise la communication SPI entre l'ISM3 et l'ESP.
+///
+/// @param ctx L'ISM3 à initialiser
+/// @param cfg La configuration de l'ISM3
+/// @return ISM3_OK en cas de succès, ISM3_ERROR sinon
 err_t ism3_init ( ism3_t *ctx, ism3_cfg_t *cfg )
 {
     spi_bus_config_t bus = {
@@ -98,9 +109,7 @@ err_t ism3_init ( ism3_t *ctx, ism3_cfg_t *cfg )
     return ISM3_OK;
 }
 
-///
-/// @param ctx The ism3 you want to configure
-/// @return A initialised to a ook modulation at a 433.92 frequency band
+// Fréquence : 433, Modulation : 2-FSK avec Filtre CRC
 err_t ism3_default_cfg ( ism3_t *ctx )
 {
     uint8_t reg_data[ 6 ] = { 0 };
@@ -481,75 +490,13 @@ err_t ism3_transmit_packet ( ism3_t *ctx, uint8_t *data_in, uint8_t len )
     return error_flag;
 }
 
-err_t ism3_receive_packet ( ism3_t *ctx, uint8_t *data_out, uint8_t *len )
-{
-    uint32_t irq_status = 0;
-    uint32_t timeout_cnt = 0;
-    uint8_t fifo_size = 0;
-    err_t error_flag = ISM3_OK;
-
-    if ( NULL == data_out )
-    {
-        return ISM3_ERROR;
-    }
-
-    error_flag |= ism3_set_irq_mask ( ctx, ISM3_IRQ_RX_DATA_READY | ISM3_IRQ_RX_DATA_DISC );
-    error_flag |= ism3_clear_irq_status ( ctx );
-    error_flag |= ism3_go_to_ready ( ctx );
-    error_flag |= ism3_write_reg ( ctx, ISM3_REG_PM_CONF3, ISM3_PM_CONF3_RX );
-    error_flag |= ism3_write_cmd ( ctx, ISM3_CMD_RX );
-
-    // Poll the status register directly instead of GP1 + tick-granularity delay.
-    // esp_rom_delay_us gives real microsecond resolution, unlike vTaskDelay(1ms)
-    // which actually costs a full 10ms FreeRTOS tick.
-    while ( 1 )
-    {
-        if ( ( timeout_cnt % 5000 ) == 0 ) {   // roughly once per second
-            uint8_t st = 0;
-            ism3_read_reg( ctx, ISM3_REG_MC_STATE0, &st );
-            ESP_LOGI( "ism3", "MC state = %u", ( st >> 1 ) & ISM3_MC_STATE_MASK );
-        }
-        error_flag |= ism3_read_irq_status ( ctx, &irq_status );
-        if ( irq_status & ( ISM3_IRQ_RX_DATA_READY | ISM3_IRQ_RX_DATA_DISC ) )
-        {
-            break;
-        }
-        esp_rom_delay_us( 200 );   // fine-grained poll, no tick rounding
-        if ( ++timeout_cnt >= ( ISM3_DEFAULT_RX_TIMEOUT_MS * 5 ) )   // 200us * 5 = 1ms equiv steps
-        {
-            ism3_go_to_rx ( ctx );
-            return ISM3_TIMEOUT;
-        }
-    }
-
-    error_flag |= ism3_read_reg ( ctx, ISM3_REG_RX_FIFO_STATUS, &fifo_size );
-    if ( fifo_size > ISM3_PACKET_LEN ) fifo_size = ISM3_PACKET_LEN;
-
-    if ( fifo_size > 0 )
-    {
-        error_flag |= ism3_read_regs ( ctx, ISM3_REG_LINEAR_FIFO, data_out, fifo_size );
-    }
-
-    error_flag |= ism3_write_cmd ( ctx, ISM3_CMD_FLUSHRXFIFO );
-
-    if ( irq_status & ISM3_IRQ_RX_DATA_READY )
-    {
-        if ( NULL != len ) *len = fifo_size;
-    }
-    else
-    {
-        error_flag = ISM3_ERROR;
-    }
-
-    return error_flag;
-}
 
 void start_ism3(char esp_type[], ism3_t *ism3) {
     ism3_cfg_t cfg;
     ism3_cfg_setup(&cfg, esp_type);
 
-    if ( ISM3_OK != ism3_init( ism3, &cfg ) ) { ESP_LOGE( TAG, "init failed\n"); return; }
-    if ( ISM3_OK != ism3_default_cfg( ism3 ) ) { ESP_LOGE( TAG, "radio config failed\n"); return; }
+    if ( ISM3_OK != ism3_init( ism3, &cfg ) ) { ESP_LOGE( TAG, "init failed"); return; }
+    if ( ISM3_OK != ism3_default_cfg( ism3 ) ) { ESP_LOGE( TAG, "radio config failed"); return; }
     if ( ISM3_OK != ism3_check_communication( ism3 ) ) { ESP_LOGE( TAG, "Chip not responding over SPI!" ); return;}
 }
 
