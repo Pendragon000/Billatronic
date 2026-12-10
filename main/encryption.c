@@ -17,8 +17,11 @@ static const uint8_t SEED[] = {
     0xf3,0x83,0x2c,0x2a,0x58,0x5d,0xfa,0x1b
 };
 
-// MAC: Stactic signature that ends every packages
-static char * SIG = "E1F334E2";
+// MAC_KEY : Clée utilisée pour créer la signature MAC qui empêche de modifier le paquet
+static uint8_t MAC_KEY[] = {
+    0xa7,0x54,0x2e,0x79,0x06,0x22,0xe8,0x44,
+    0x0f,0x7d,0xfc,0x76,0x08,0xf5,0xb1,0xc6
+};
 
 // COUNTER: The counter that changes with every packet stopping simple replay attacks
 static uint32_t COUNTER = 100;
@@ -82,16 +85,18 @@ void encrypt(uint8_t in[MAX_MESSAGE_LENGTH], uint8_t out[64]) {
     bit_rolling(xored_msg, rolled_msg, MAX_MESSAGE_LENGTH, new_seed, true);
     memcpy(&out[4], rolled_msg, MAX_MESSAGE_LENGTH);
 
-    memcpy(&out[56], SIG, 8);
-
+    if (!mac_compute(out, &out[56])) {
+        memset(out, 0, 64);
+        ESP_LOGE(TAG, "Problème lors de la signature MAC");
+    }
 }
 
-void decrypt(uint8_t in[64], uint8_t out[]) {
+void decrypt(uint8_t in[64], uint8_t out[MAX_MESSAGE_LENGTH]) {
     memset(out, 0, 64);
 
     // Verifies package hasn't been tampered with
-    if (memcmp(&in[56], SIG, 8) != 0) {
-        ESP_LOGW(TAG, "decrypt: wrong signature");
+    if (!mac_verify(in,&in[56])) {
+        ESP_LOGE(TAG, "decrypt: Mauvaise signature!");
         return;
     }
 
@@ -100,7 +105,7 @@ void decrypt(uint8_t in[64], uint8_t out[]) {
 
     // if the counter is older or hasn't changed package is refused
     if (counter <= COUNTER) {
-        ESP_LOGW(TAG, "decrypt: wrong counter");
+        ESP_LOGE(TAG, "decrypt: Mauvais compteur!");
         return;
     }
 
@@ -147,4 +152,50 @@ static void bit_rolling(uint8_t in[], uint8_t out[], size_t len, uint32_t seed, 
             out[i] = rotr8(in[i], r);
         }
     }
+}
+
+static bool psa_init_once(void)
+{
+    static bool ready = false;
+    if (!ready) {
+        if (psa_crypto_init() != PSA_SUCCESS) return false;
+        ready = true;
+    }
+    return true;
+}
+
+// Importe la clé dans PSA (retourne true si ok)
+static bool mac_key_import(psa_key_id_t *id)
+{
+    if (!psa_init_once()) return false;
+
+    psa_key_attributes_t attr = PSA_KEY_ATTRIBUTES_INIT;
+    psa_set_key_type(&attr, PSA_KEY_TYPE_HMAC);
+    psa_set_key_usage_flags(&attr, PSA_KEY_USAGE_SIGN_MESSAGE | PSA_KEY_USAGE_VERIFY_MESSAGE);
+    psa_set_key_algorithm(&attr, MAC_ALG);
+
+    return psa_import_key(&attr, MAC_KEY, sizeof MAC_KEY, id) == PSA_SUCCESS;
+}
+
+static bool mac_compute(const uint8_t *data, uint8_t mac[MAC_LEN])
+{
+    psa_key_id_t id;
+    if (!mac_key_import(&id)) return false;
+
+    size_t out_len = 0;
+    psa_status_t st = psa_mac_compute(id, MAC_ALG, data, MAC_INPUT_LEN,
+                                      mac, MAC_LEN, &out_len);
+    psa_destroy_key(id);
+    return st == PSA_SUCCESS && out_len == MAC_LEN;
+}
+
+
+static bool mac_verify(const uint8_t *data, const uint8_t mac[MAC_LEN])
+{
+    psa_key_id_t id;
+    if (!mac_key_import(&id)) return false;
+
+    psa_status_t st = psa_mac_verify(id, MAC_ALG, data, MAC_INPUT_LEN, mac, MAC_LEN);
+    psa_destroy_key(id);
+    return st == PSA_SUCCESS;
 }
