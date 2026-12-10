@@ -35,6 +35,8 @@
  */
 #define DUMMY  0x00
 #define ISM3_MAX_XFER 130
+
+static char * TAG = "ism3";
 static err_t ism3_transfer ( ism3_t *ctx, uint8_t hdr, uint8_t arg,
                              const uint8_t *tx, uint8_t *rx, size_t len )
 {
@@ -54,6 +56,7 @@ static err_t ism3_transfer ( ism3_t *ctx, uint8_t hdr, uint8_t arg,
     if ( rx ) memcpy( rx, &rxb[ 2 ], len );
     return ISM3_OK;
 }
+
 void ism3_cfg_setup ( ism3_cfg_t *cfg, char type[])
 {
     if (strcmp(type, "WROVER") == 0) {
@@ -539,6 +542,15 @@ err_t ism3_receive_packet ( ism3_t *ctx, uint8_t *data_out, uint8_t *len )
     }
 
     return error_flag;
+}
+
+void start_ism3(char esp_type[], ism3_t *ism3) {
+    ism3_cfg_t cfg;
+    ism3_cfg_setup(&cfg, esp_type);
+
+    if ( ISM3_OK != ism3_init( ism3, &cfg ) ) { ESP_LOGE( TAG, "init failed\n"); return; }
+    if ( ISM3_OK != ism3_default_cfg( ism3 ) ) { ESP_LOGE( TAG, "radio config failed\n"); return; }
+    if ( ISM3_OK != ism3_check_communication( ism3 ) ) { ESP_LOGE( TAG, "Chip not responding over SPI!" ); return;}
 }
 
 
