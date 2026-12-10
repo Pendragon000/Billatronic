@@ -2,7 +2,7 @@
 #include "wrover.h"
 
 // À changer selon que ESP on utilise
-#define BUILD_WROVER 0
+#define BUILD_WROVER 1
 #define TAG "billatronic"
 
 
