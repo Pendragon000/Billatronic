@@ -23,8 +23,8 @@ typedef struct {
 } timer_helper_t;
 
 ///
-/// The app_main for the WROVER board
+/// The main point of entry for the WROVER board
 /// The WROVER board recieves and decrypts the message sent by the WROOM board
 ///
-void app_main(void);
+void wrover_main(void);
 #endif //BILLATRONIC_WROVER_H

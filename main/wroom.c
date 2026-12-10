@@ -14,12 +14,11 @@ static ism3_t ism3;
 static keypad_t keypad;
 static char * TAG = "Wroom";
 
-void app_main_wroom(void) {
+void wroom_main(void) {
     start_ism3("WROOM", &ism3);
     keypad_config(&keypad);
-    // Transmit loop
-    uint8_t msg[ MAX_MESSAGE_LENGTH ];
 
+    uint8_t msg[ MAX_MESSAGE_LENGTH ];
     char old = '\0';
     uint8_t i = 0;
 
@@ -28,29 +27,30 @@ void app_main_wroom(void) {
         char c = keypad_read(&keypad);
 
         if (c != '\0' && c != old) {
-            ESP_LOGI( TAG, "Char detecter sur le keypad : %c", c );
+            ESP_LOGI( TAG, "Char detecter sur le clavier : %c", c );
             switch ( c ) {
                 case '*':
 
-                    ESP_LOGI(TAG, "Resseting string");
-
-                    i = 0;
+                    ESP_LOGI(TAG, "Réinitialize la string");
+                    clear_string(msg, &i, MAX_MESSAGE_LENGTH);
                     break;
                 case '#':
 
-                    ESP_LOGI(TAG, "Transmitting msg");
+                    ESP_LOGI(TAG, "Encryption de la string : %s", msg);
                     uint8_t encrypted_msg[64];
                     encrypt( msg, encrypted_msg);
+
+                    ESP_LOGI(TAG, "Transmission du packet encrypté :");
                     ESP_LOG_BUFFER_HEX(TAG, encrypted_msg, 64);
                     err_t r = ism3_transmit_packet( &ism3, encrypted_msg, 64 );
-
                     ESP_LOGI( TAG, "TX result=%d", r );
 
-                    i = 0;
+                    clear_string(msg, &i, MAX_MESSAGE_LENGTH);
                     break;
                 default:
                     if (MAX_MESSAGE_LENGTH - 1 <= i) {
-                        i = 0;
+
+                        clear_string(msg, &i, MAX_MESSAGE_LENGTH);
                     }
 
                     msg[i] = c;
@@ -67,6 +67,11 @@ void app_main_wroom(void) {
 
         vTaskDelay( 100 / portTICK_PERIOD_MS );
     }
+}
+
+void clear_string(uint8_t *str, uint8_t * index,size_t len) {
+    memset(str,0,len);
+    * index = 0;
 }
 
 void keypad_config(keypad_t *init) {

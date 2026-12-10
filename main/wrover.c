@@ -10,7 +10,7 @@
 static ism3_t ism3;
 static char * TAG = "Wrover";
 
-void app_main(void) {
+void wrover_main(void) {
     // Set up
     start_ism3("WROVER", &ism3);
     timer_helper_t timer = {
