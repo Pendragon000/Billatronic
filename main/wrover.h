@@ -13,18 +13,19 @@
 #define LED_ON_MS 5000000
 
 ///
-/// Struct used to help with closing and opening led
+/// Structure pour aider à gérer la LED allumée.
 ///
 typedef struct {
-    /// The led that was turned ON
+    /// La LED allumée.
     led_t * led;
-    /// The time in microseconds when the led needs to be closed
+    /// Le moment (en microsecondes depuis le démarrage) où la LED doit être éteinte.
     int64_t end;
 } timer_helper_t;
 
 ///
-/// The main point of entry for the WROVER board
-/// The WROVER board recieves and decrypts the message sent by the WROOM board
+/// Le point d'entrée pour le ESP WROVER
+/// Le ESP WROVER reçoit et décrypte le packet envoyée par le ESP WROOM
+/// Ensuite, allume la led selon si la réponse est celle attendu
 ///
 void wrover_main(void);
 #endif //BILLATRONIC_WROVER_H
